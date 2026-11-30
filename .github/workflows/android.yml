@@ -21,7 +21,7 @@ jobs:
   # computador con modelos de verdad: una pregunta en español, una frase hablada y el dictado de esa misma frase.
   motores:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v5
 
@@ -57,6 +57,19 @@ jobs:
           fi
           ls -la . supertonic/onnx supertonic/voice_styles
 
+      # 3.42: el modelo de imágenes (el mismo que baja el celular), aparte para no invalidar la caché de los otros
+      - name: Modelo de imágenes (en caché)
+        uses: actions/cache@v4
+        with:
+          path: ~/modelo-imagen
+          key: modelo-imagen-342-dreamshaper8-lcm
+
+      - name: Bajar el modelo de imágenes
+        run: |
+          mkdir -p ~/modelo-imagen && cd ~/modelo-imagen
+          [ -s sd.safetensors ] || curl -fsSL --retry 3 -o sd.safetensors "https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper8_LCM.safetensors"
+          ls -la
+
       - name: Compilar los motores (llama.cpp y whisper.cpp)
         run: |
           sudo apt-get install -y -qq ninja-build > /dev/null
@@ -66,6 +79,11 @@ jobs:
           cmake -S android/motor-whisper/src/main/cpp -B ../bw -G Ninja -DCMAKE_BUILD_TYPE=Release -DWHISPER_DIR=$PWD/../whisper.cpp
           ninja -C ../bl jarvis_llama
           ninja -C ../bw jarvis_whisper
+          # 3.42: stable-diffusion.cpp (solo su ggml como submódulo)
+          git clone -q --depth 1 --branch master-1111-6874e49 https://github.com/leejet/stable-diffusion.cpp ../sdcpp
+          git -C ../sdcpp submodule update -q --init --depth 1 ggml
+          cmake -S android/motor-imagen/src/main/cpp -B ../bi -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_DIR=$PWD/../sdcpp
+          ninja -C ../bi jarvis_imagen
 
       - name: Probar los tres motores
         run: |
@@ -85,6 +103,20 @@ jobs:
             pruebas/motores/PruebaMotores.java
           java -cp ../clases:../jars/ort.jar:../jars/json.jar PruebaMotores \
             $PWD/../bl/libjarvis_llama.so ~/modelos/qwen.gguf $PWD/../bw/libjarvis_whisper.so ~/modelos/whisper.bin ~/modelos/supertonic ~/modelos/busqueda.gguf
+
+      - name: Probar el motor de imágenes (3.42)
+        run: |
+          mkdir -p ../clases-img capturas
+          javac -d ../clases-img android/motor-imagen/src/main/java/co/jarvis/motores/Imagen.java pruebas/motores/PruebaImagen.java
+          java -cp ../clases-img PruebaImagen $PWD/../bi/libjarvis_imagen.so ~/modelo-imagen/sd.safetensors capturas/imagen-motor.ppm
+          python3 -c "from PIL import Image; Image.open('capturas/imagen-motor.ppm').save('capturas/imagen-motor.png')" || true
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: imagen-motor
+          path: capturas/imagen-motor.png
+          if-no-files-found: ignore
 
   apk:
     runs-on: ubuntu-latest

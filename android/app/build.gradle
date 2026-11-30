@@ -61,6 +61,7 @@ dependencies {
     // 3.29: modelos GGUF (llama.cpp), dictado sin internet (whisper.cpp) y voz neural (Supertonic sobre ONNX Runtime)
     implementation project(':motor-llama')
     implementation project(':motor-whisper')
+    implementation project(':motor-imagen')                                                // 3.42: imágenes sin internet
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:latest.release'
     implementation 'com.google.mlkit:genai-prompt:1.0.0-beta4'                           // 3.30: Gemini Nano (la IA que trae Android en algunos celulares)
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'

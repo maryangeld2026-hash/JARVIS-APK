@@ -49,6 +49,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         registerPlugin(ClimaPlugin.class);                   // 3.31: alertas de lluvia fuerte
         registerPlugin(RutinaPlugin.class);                  // 3.34: temas, precios, choques y hora de dormir
         registerPlugin(UsoPlugin.class);                     // 3.35: tiempo de pantalla y límites por app
+        registerPlugin(ImagenLocalPlugin.class);             // 3.42: crear imágenes dentro del celular, sin internet
         registerPlugin(GaleriaPlugin.class);                 // 3.38: guardar las imágenes que crea Jarvis
         super.onCreate(savedInstanceState);
         Apagado.marcar(this, false);                                           // 3.16: al abrir Jarvis, vuelve a estar encendido
