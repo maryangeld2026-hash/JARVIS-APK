@@ -4,7 +4,7 @@ const L = require("../www/js/logica28.js");
 
 test("3.42: el modelo y los tamaños", () => {
   assert.match(L.MODELO.url, /^https:\/\/huggingface\.co\/Lykon\/DreamShaper\/resolve\/main\/DreamShaper8_LCM\.safetensors$/);
-  assert.equal(L.pasosDe("rapida"), 4); assert.equal(L.pasosDe("detallada"), 8); assert.equal(L.pasosDe("x"), 6);
+  assert.equal(L.pasosDe("rapida"), 4); assert.equal(L.pasosDe("detallada"), 8); assert.equal(L.pasosDe("x"), 4);
   for (const f of ["cuadrada", "vertical", "horizontal"]) { const [w, h] = L.tamDe(f); assert.equal(w % 64, 0); assert.equal(h % 64, 0); assert.ok(w * h <= 512 * 512); }
   assert.deepEqual(L.tamDe("vertical"), [384, 640]); assert.deepEqual(L.tamDe("?"), [512, 512]);
 });

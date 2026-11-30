@@ -26,11 +26,12 @@ static void fallo(const char * donde) {
 }
 
 // el avance de cada paso va a Java (Imagen.Escucha.paso(paso, pasos) → false para parar)
-struct Avance { JNIEnv * env; jobject escucha; jmethodID m; };
+struct Avance { JNIEnv * env; jobject escucha; jmethodID m; int pasos; };
 static thread_local Avance * t_av = nullptr;
 static void al_avanzar(int paso, int pasos, float, void *) {
     Avance * a = t_av;
     if (!a || !a->escucha) return;
+    if (pasos != a->pasos) return;                       // solo los pasos de pintar (no los de cargar ni los del decodificador)
     jboolean seguir = a->env->CallBooleanMethod(a->escucha, a->m, (jint) paso, (jint) pasos);
     if (a->env->ExceptionCheck()) { a->env->ExceptionClear(); seguir = JNI_TRUE; }
     if (!seguir && g_ctx) { g_parar = true; sd_cancel_generation(g_ctx, SD_CANCEL_ALL); }
@@ -76,7 +77,7 @@ Java_co_jarvis_motores_Imagen_generar(JNIEnv * env, jclass, jstring jprompt, jst
     if (ok && !metodo.empty()) ok = sd_opt_set_string(o, "sample.method", metodo.c_str()) == SD_STATUS_OK;
     if (!ok) { fallo("opciones"); sd_opt_free(o); return nullptr; }
 
-    Avance av{env, escucha, nullptr};
+    Avance av{env, escucha, nullptr, (int) pasos};
     if (escucha) { jclass c = env->GetObjectClass(escucha); av.m = env->GetMethodID(c, "paso", "(II)Z"); env->DeleteLocalRef(c); }
     t_av = av.m ? &av : nullptr;
     sd_set_progress_callback(al_avanzar, nullptr);

@@ -201,7 +201,7 @@
       return R("🎨 Para crear imágenes necesito internet.", "err");
     }
     if (o.local && !cel) A.toast("El creador de imágenes del celular no está descargado: la hago en la nube.", 4000);
-    A.setState("thinking"); A.toast(cel ? "🎨 La pinto en tu celular, sin internet (unos segundos; la primera vez un poco más)…" : "🎨 Creando la imagen… (puede tardar unos segundos)", 5000);
+    A.setState("thinking"); A.toast(cel ? "🎨 La pinto en tu celular, sin internet (puede tardar un poco)…" : "🎨 Creando la imagen… (puede tardar unos segundos)", 5000);
     const pr = await preparar(o), { prompt, texto, pos } = pr;
     let { r, fallas } = await generar(prompt, o.formato, o.seed, Object.assign({}, o, { descLocal: pr.descLocal }));
     if (r && texto) { try { r = await conTexto(r, texto, pos); } catch (e) { /* queda sin el texto */ } }
@@ -363,8 +363,8 @@
       s.append(lb, se);
     };
     sel("¿Cuándo pintarlas en el celular?", "imgLocal", [["respaldo", "Cuando no haya internet o fallen las de la nube"], ["siempre", "Siempre en mi celular (nada sale a internet)"], ["nunca", "Nunca"]], "respaldo");
-    sel("Calidad (más pasos = más detalle, pero tarda más)", "imgLocalCalidad", L28.CALIDADES.map(([k, t, n]) => [k, `${t} · ${n} pasos`]), "normal");
-    s.append(mk("p", "hint", `Con un celular como el tuyo, cada imagen tarda unos segundos (la primera vez un poco más, mientras abre el modelo). Licencia del modelo: ${L28.MODELO.licencia}.`));
+    sel("Calidad (más pasos = más detalle, pero tarda más)", "imgLocalCalidad", L28.CALIDADES.map(([k, t, n]) => [k, `${t} · ${n} pasos`]), "rapida");
+    s.append(mk("p", "hint", `Cuánto tarda depende del celular: de unos segundos a un par de minutos por imagen (la primera vez un poco más, mientras abre el modelo). Toca «Probar» para ver cuánto tarda el tuyo. Licencia del modelo: ${L28.MODELO.licencia}.`));
     if (!P) est.textContent = L28.estadoTexto(null), [bajar, cancelar, probar, borrar].forEach((b) => (b.hidden = true));
     else pintar();
     box.append(s);

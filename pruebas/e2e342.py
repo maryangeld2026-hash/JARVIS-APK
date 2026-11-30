@@ -78,8 +78,8 @@ def main():
         ll = il("llamadas")
         check(len(ll) == 1 and len(POLL) > n0, "respaldo: primero la nube (Pollinations no pudo) y luego el celular")
         c0 = ll[0] if ll else {}
-        check(c0.get("prompt", "").startswith("a cat astronaut floating over the city at night") and c0.get("ancho") == 512 and c0.get("alto") == 512 and c0.get("pasos") == 6 and "blurry" in c0.get("negativo", ""),
-              "le pide en inglés (traducido sin internet), 512×512, 6 pasos · " + c0.get("prompt", "")[:70])
+        check(c0.get("prompt", "").startswith("a cat astronaut floating over the city at night") and c0.get("ancho") == 512 and c0.get("alto") == 512 and c0.get("pasos") == 4 and "blurry" in c0.get("negativo", ""),
+              "le pide en inglés (traducido sin internet), 512×512, 4 pasos (rápida) · " + c0.get("prompt", "")[:70])
         check(img().startswith("data:image/png") and "tu celular (sin internet)" in pg.inner_text(".msg.jarvis:last-of-type"), "muestra la imagen «Hecha con tu celular (sin internet)»")
         # 3) «siempre en mi celular»: ni siquiera prueba la nube · vertical 384×640 · calidad detallada (8 pasos) · estilo en inglés
         pg.evaluate("(() => { const a = JD.load().ajustes; a.imgLocal = 'siempre'; a.imgLocalCalidad = 'detallada'; JD.save(); })()")

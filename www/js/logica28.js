@@ -12,7 +12,7 @@
   };
   /** [clave, nombre, pasos] — LCM: 4 a 8 pasos bastan. */
   const CALIDADES = [["rapida", "⚡ Rápida", 4], ["normal", "🙂 Normal", 6], ["detallada", "✨ Detallada", 8]];
-  const pasosDe = (k) => (CALIDADES.find((x) => x[0] === k) || CALIDADES[1])[2];
+  const pasosDe = (k) => (CALIDADES.find((x) => x[0] === k) || CALIDADES[0])[2];   // por defecto «rápida» (en el celular cada paso cuenta)
   /** Tamaños que el modelo hace bien (múltiplos de 64, área parecida a 512×512 para que no tarde más). */
   const TAM = { cuadrada: [512, 512], vertical: [384, 640], horizontal: [640, 384] };
   const tamDe = (fmt) => TAM[fmt] || TAM.cuadrada;
