@@ -85,25 +85,6 @@ jobs:
           cmake -S android/motor-imagen/src/main/cpp -B ../bi -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_DIR=$PWD/../sdcpp
           ninja -C ../bi jarvis_imagen
 
-      - name: Probar los tres motores
-        run: |
-          mkdir -p ../jars && cd ../jars
-          M=https://repo1.maven.org/maven2
-          ov=$(curl -fsSL $M/com/microsoft/onnxruntime/onnxruntime/maven-metadata.xml | grep -o '<release>[^<]*' | cut -d'>' -f2)
-          jv=$(curl -fsSL $M/org/json/json/maven-metadata.xml | grep -o '<release>[^<]*' | cut -d'>' -f2)
-          echo "onnxruntime $ov · org.json $jv"
-          curl -fsSL -o ort.jar $M/com/microsoft/onnxruntime/onnxruntime/$ov/onnxruntime-$ov.jar
-          curl -fsSL -o json.jar $M/org/json/json/$jv/json-$jv.jar
-          cd -
-          mkdir -p ../clases
-          javac -d ../clases -cp ../jars/ort.jar:../jars/json.jar \
-            android/motor-llama/src/main/java/co/jarvis/motores/Llama.java \
-            android/motor-whisper/src/main/java/co/jarvis/motores/Whisper.java \
-            android/app/src/main/java/co/jarvis/docente/supertonic/*.java \
-            pruebas/motores/PruebaMotores.java
-          java -cp ../clases:../jars/ort.jar:../jars/json.jar PruebaMotores \
-            $PWD/../bl/libjarvis_llama.so ~/modelos/qwen.gguf $PWD/../bw/libjarvis_whisper.so ~/modelos/whisper.bin ~/modelos/supertonic ~/modelos/busqueda.gguf
-
       - name: Probar el motor de imágenes (3.42)
         run: |
           mkdir -p ../clases-img capturas
@@ -117,6 +98,26 @@ jobs:
           name: imagen-motor
           path: capturas/imagen-motor.png
           if-no-files-found: ignore
+
+      - name: Probar los tres motores
+        run: |
+          mkdir -p ../jars && cd ../jars
+          M=https://repo1.maven.org/maven2
+          ov=$(curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors $M/com/microsoft/onnxruntime/onnxruntime/maven-metadata.xml | grep -o '<release>[^<]*' | cut -d'>' -f2)
+          jv=$(curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors $M/org/json/json/maven-metadata.xml | grep -o '<release>[^<]*' | cut -d'>' -f2)
+          echo "onnxruntime $ov · org.json $jv"
+          curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors -o ort.jar $M/com/microsoft/onnxruntime/onnxruntime/$ov/onnxruntime-$ov.jar
+          curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors -o json.jar $M/org/json/json/$jv/json-$jv.jar
+          cd -
+          mkdir -p ../clases
+          javac -d ../clases -cp ../jars/ort.jar:../jars/json.jar \
+            android/motor-llama/src/main/java/co/jarvis/motores/Llama.java \
+            android/motor-whisper/src/main/java/co/jarvis/motores/Whisper.java \
+            android/app/src/main/java/co/jarvis/docente/supertonic/*.java \
+            pruebas/motores/PruebaMotores.java
+          java -cp ../clases:../jars/ort.jar:../jars/json.jar PruebaMotores \
+            $PWD/../bl/libjarvis_llama.so ~/modelos/qwen.gguf $PWD/../bw/libjarvis_whisper.so ~/modelos/whisper.bin ~/modelos/supertonic ~/modelos/busqueda.gguf
+
 
   apk:
     runs-on: ubuntu-latest
@@ -145,7 +146,7 @@ jobs:
         run: npm ci
 
       - name: Pruebas de la lógica
-        run: node --test pruebas/logica.test.js pruebas/logica2.test.js pruebas/logica3.test.js pruebas/logica4.test.js pruebas/logica5.test.js pruebas/logica6.test.js pruebas/logica7.test.js pruebas/logica8.test.js pruebas/logica9.test.js pruebas/logica10.test.js pruebas/logica11.test.js pruebas/logica12.test.js pruebas/logica13.test.js pruebas/logica14.test.js pruebas/logica16.test.js pruebas/logica17.test.js pruebas/logica18.test.js pruebas/logica19.test.js pruebas/logica20.test.js pruebas/logica21.test.js pruebas/logica22.test.js pruebas/logica23.test.js pruebas/logica24.test.js pruebas/logica25.test.js pruebas/logica26.test.js pruebas/logica27.test.js
+        run: node --test pruebas/logica.test.js pruebas/logica2.test.js pruebas/logica3.test.js pruebas/logica4.test.js pruebas/logica5.test.js pruebas/logica6.test.js pruebas/logica7.test.js pruebas/logica8.test.js pruebas/logica9.test.js pruebas/logica10.test.js pruebas/logica11.test.js pruebas/logica12.test.js pruebas/logica13.test.js pruebas/logica14.test.js pruebas/logica16.test.js pruebas/logica17.test.js pruebas/logica18.test.js pruebas/logica19.test.js pruebas/logica20.test.js pruebas/logica21.test.js pruebas/logica22.test.js pruebas/logica23.test.js pruebas/logica24.test.js pruebas/logica25.test.js pruebas/logica26.test.js pruebas/logica27.test.js pruebas/logica28.test.js
 
       - name: Prueba de punta a punta (celular simulado)
         run: |
@@ -184,6 +185,7 @@ jobs:
           python3 pruebas/e2e339.py
           python3 pruebas/e2e340.py
           python3 pruebas/e2e341.py
+          python3 pruebas/e2e342.py
 
       - uses: actions/upload-artifact@v5
         if: always()

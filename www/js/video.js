@@ -72,7 +72,7 @@
   // ======================================================================== 2. EL VIDEO GRATIS, HECHO EN EL CELULAR
   async function vozNarrada(texto) {
     const key = clave("gemini");
-    if (!texto || !key || aj().videoVoz === false || aj().vozIAagotada === hoy() || !window.AudioContext) return null;
+    if (!texto || !key || !navigator.onLine || aj().videoVoz === false || aj().vozIAagotada === hoy() || !window.AudioContext) return null;
     const tts = (await listaModelos()).filter((x) => /tts/i.test(x)).sort((a, b) => (/flash/.test(b) - /flash/.test(a)) || b.localeCompare(a))[0];
     if (!tts) return null;
     try {
@@ -175,7 +175,8 @@
 
   async function hechoEnCelular(o, paso) {
     const L27 = window.JL27;
-    const soloGratisLento = !clave("sensenova") && (!clave("gemini") || aj().imgGeminiNo === hoy());
+    const cel = !!(X._a342 && await X._a342.vaEnCelular(o));                    // 3.42: las imágenes las pinta el celular (de a una)
+    const soloGratisLento = cel || (!clave("sensenova") && (!clave("gemini") || aj().imgGeminiNo === hoy()));
     const n = soloGratisLento ? Math.min(4, L27.escenasPara(o.seg, 4)) : L27.escenasPara(o.seg, 8);      // 3.40: según la duración pedida
     paso("🎬 Escribiendo el guion…");
     let guion = null;
@@ -184,14 +185,14 @@
     const N = guion.escenas.length, imgs = new Array(N).fill(null);
     let hechas = 0;
     const una = async (i) => {
-      const { r } = await X._a338.generar(L25.promptFinal(guion.escenas[i].imagen, o.estilo || ""), o.formato, Math.floor(Math.random() * 1e6));
+      const { r } = await X._a338.generar(L25.promptFinal(guion.escenas[i].imagen, o.estilo || ""), o.formato, Math.floor(Math.random() * 1e6), { estilo: o.estilo || "", descLocal: guion.escenas[i].imagen });
       if (r) { try { const d = r.b64 ? { b64: r.b64, mime: r.mime || "image/png" } : await X._a338.datos(r); imgs[i] = await cargarImg(`data:${d.mime};base64,${d.b64}`); } catch (e) { /* se repite otra */ } }
       hechas++; paso(`🎨 Imágenes del video: ${hechas} de ${N}…`);
       return r;
     };
     if (soloGratisLento) {
       for (let i = 0; i < N; i++) {
-        paso(`🎨 Creando la imagen ${i + 1} de ${N} (con el servicio gratis va de a una, tarda un poco)…`);
+        paso(cel ? `🎨 Pintando en tu celular la imagen ${i + 1} de ${N}…` : `🎨 Creando la imagen ${i + 1} de ${N} (con el servicio gratis va de a una, tarda un poco)…`);
         const r = await una(i);
         if (r && /Pollinations/.test(r.por) && i < N - 1) { paso(`⏳ Imagen ${i + 1} lista. El servicio gratis pide esperar un momento entre imágenes…`); await dormir(46000); }
       }
@@ -241,7 +242,7 @@
   async function crear(o) {
     if (!o.desc) return hoja(o);
     if (ocupado) return R("🎬 Ya estoy haciendo un video. Espera a que termine.");
-    if (!navigator.onLine) return R("🎬 Para crear videos necesito internet.", "err");
+    if (!navigator.onLine && !(X._a342 && await X._a342.vaEnCelular(o))) return R("🎬 Para crear videos necesito internet (o el creador de imágenes del celular: Ajustes › Crear imágenes sin internet).", "err");
     o = Object.assign({ formato: "vertical", voz: aj().videoVoz !== false }, o, { formato: o.formato || "vertical" });
     ocupado = true; A.setState("thinking");
     const paso = avance("🎬 Preparando tu video…");

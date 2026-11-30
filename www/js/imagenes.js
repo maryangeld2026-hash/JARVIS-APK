@@ -73,14 +73,67 @@
     });
   }
 
+  // ======================================================================== 3.42: DENTRO DEL CELULAR (sin internet)
+  const L28 = window.JL28;
+  let localSt = null, localT = 0;
+  /** El estado del creador de imágenes del celular (se revisa cada 20 s como mucho). */
+  async function estadoLocal(fresco) {
+    const P = plug("ImagenLocal"); if (!P) return null;
+    if (!fresco && localSt && Date.now() - localT < 20000) return localSt;
+    try { localSt = await P.estado(); localT = Date.now(); } catch (e) { localSt = null; }
+    return localSt;
+  }
+  const modoLocal = () => aj().imgLocal || "respaldo";
+  /** El modelo del celular entiende inglés: se traduce sin internet con el traductor del celular (o queda como está). */
+  async function aIngles(t) {
+    if (L28.enIngles(t)) return t;
+    const T = plug("Traductor");
+    if (T) { try { const r = await Promise.race([T.traducir({ texto: t, de: "es", a: "en", descargar: navigator.onLine }), new Promise((_, no) => setTimeout(() => no(new Error("lento")), 20000))]); if (r && r.texto) return r.texto; } catch (e) { /* queda en español */ } }
+    return t;
+  }
+  let pintando = false;
+  const pickOps = (t, ops) => (X._vida && X._vida.pick) ? X._vida.pick(t, ops, false) : R(t);
+  function abrirAjustes() {
+    const b = $("#btn-ajustes"); if (b) b.click();
+    setTimeout(() => { const s = $("#aj-342"); if (!s) return; const ds = [...s.querySelectorAll("details.aj-grupo")]; for (let d = s.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) ds.push(d); ds.forEach((d) => { d.hidden = false; d.open = true; }); s.scrollIntoView({ block: "start" }); }, 600);
+  }
+  async function conCelular(prompt, fmt, seed, o) {
+    const P = plug("ImagenLocal"); if (!P) return null;
+    const st = await estadoLocal(); if (!st || !st.modelo || st.procesador === false) return null;
+    const est = (o && o.estilo) ? L28.ESTILO_EN[o.estilo] : "";
+    const en = await aIngles(o && o.descLocal ? o.descLocal : prompt);
+    const [w, h] = L28.tamDe(fmt);
+    let oye = null;
+    try {
+      oye = await P.addListener("paso", (ev) => { const t = L28.avanceTexto(ev); if (t && A) A.toast(t, 4000); });
+      pintando = true;
+      const r = await P.generar({ prompt: L28.promptLocal(en, est), negativo: L28.NEGATIVO, ancho: w, alto: h, pasos: L28.pasosDe(aj().imgLocalCalidad), cfg: 1.0, semilla: seed == null ? Math.floor(Math.random() * 1e9) : seed });
+      if (window.JDIAG) window.JDIAG.log("imagen", `celular · ${r.ms} ms (pintar ${r.msPintar} ms) · ${w}×${h}`);
+      return { b64: r.b64, mime: r.mime || "image/png", por: "tu celular (sin internet)", ms: r.ms };
+    } finally { pintando = false; if (oye && oye.remove) oye.remove(); }
+  }
+  function pararCelular() { const P = plug("ImagenLocal"); if (pintando && P) P.detener().catch(() => {}); }
+
   // ======================================================================== CREAR
-  /** La imagen sin mostrarla (3.39: también la usan los videos). → {r: {b64|url, mime, por} | null, fallas} */
-  async function generar(prompt, fmt, seed) {
+  /** La imagen sin mostrarla (3.39: también la usan los videos). → {r: {b64|url, mime, por} | null, fallas}
+      3.42: con el creador del celular descargado, va de último (o primero y único si escogiste «siempre en mi celular» o no hay internet). */
+  async function generar(prompt, fmt, seed, o) {
     const fallas = []; let r = null;
-    for (const [nombre, fn] of [["Gemini", () => conGemini(prompt, fmt)], ["SenseNova", () => conSense(prompt, fmt)], ["Pollinations", () => conPollinations(prompt, fmt, seed)]]) {
-      try { r = await fn(); if (r) break; } catch (e) { fallas.push(e.message || String(e)); if (window.JDIAG) window.JDIAG.log("imagen", nombre + ": " + (e.message || e)); }
+    const st = await estadoLocal();
+    const listo = !!(st && st.modelo && st.procesador !== false);
+    const orden = (o && o.local && listo) ? ["celular"] : L28.orden({ modo: modoLocal(), listo, online: navigator.onLine });
+    const fns = { gemini: ["Gemini", () => conGemini(prompt, fmt)], sense: ["SenseNova", () => conSense(prompt, fmt)], pollinations: ["Pollinations", () => conPollinations(prompt, fmt, seed)], celular: ["Celular", () => conCelular(prompt, fmt, seed, o)] };
+    for (const k of orden) {
+      const [nombre, fn] = fns[k];
+      try { r = await fn(); if (r) break; } catch (e) { fallas.push(e.message || String(e)); if (window.JDIAG) window.JDIAG.log("imagen", nombre + ": " + (e.message || e)); if (e && e.code === "cancelado") break; }
     }
     return { r, fallas };
+  }
+  /** ¿La próxima imagen la hace el celular? (para avisar cuánto tarda y no hacer varias a la vez) */
+  async function vaEnCelular(o) {
+    const st = await estadoLocal(); const listo = !!(st && st.modelo && st.procesador !== false);
+    const l = (o && o.local && listo) ? ["celular"] : L28.orden({ modo: modoLocal(), listo, online: navigator.onLine });
+    return l[0] === "celular";
   }
   // ---------------------------------------------------------------- 3.40: imágenes 2.0
   const L27 = window.JL27, L26 = window.JL26;
@@ -97,10 +150,11 @@
         if (prompt.length < 15) prompt = "";
       } catch (e) { prompt = ""; }
     }
+    const mejorada = prompt;                                                       // 3.42: ya en inglés (sirve tal cual al modelo del celular)
     if (prompt) prompt += (est ? ` Style: ${est[2]}.` : "");
     else prompt = L.promptFinal(te.desc, o.estilo);
     if (te.texto) prompt += L27.SIN_TEXTO(te.pos);
-    return { prompt, texto: te.texto, pos: te.pos };
+    return { prompt, texto: te.texto, pos: te.pos, descLocal: mejorada || te.desc };
   }
   /** El texto exacto, encima de la imagen y bien escrito (letras grandes, con borde oscuro para que se lea en cualquier fondo). */
   async function conTexto(r, texto, pos) {
@@ -119,12 +173,13 @@
   }
   /** «🖼️ 3 opciones»: tres versiones más para escoger la que más guste. */
   async function opcionesVarias(u) {
-    const lento = /Pollinations/.test(u.por || "");
-    A.setState("thinking"); A.toast(lento ? "🖼️ Haciendo 3 opciones con el servicio gratis (va de a una: unos 2 minutos)…" : "🖼️ Haciendo 3 opciones…", 6000);
-    const { prompt, texto, pos } = await preparar(u);
-    const una = async () => { let { r } = await generar(prompt, u.formato, Math.floor(Math.random() * 1e6)); if (r && texto) { try { r = await conTexto(r, texto, pos); } catch (e) { /* nada */ } } return r; };
+    const lento = /Pollinations/.test(u.por || ""), cel = /celular/.test(u.por || "") || await vaEnCelular(u);
+    A.setState("thinking"); A.toast(cel ? "🖼️ Haciendo 3 opciones en tu celular (va de a una)…" : lento ? "🖼️ Haciendo 3 opciones con el servicio gratis (va de a una: unos 2 minutos)…" : "🖼️ Haciendo 3 opciones…", 6000);
+    const pr = await preparar(u), { prompt, texto, pos } = pr;
+    const una = async () => { let { r } = await generar(prompt, u.formato, Math.floor(Math.random() * 1e6), Object.assign({}, u, { descLocal: pr.descLocal, local: cel && u.local })); if (r && texto) { try { r = await conTexto(r, texto, pos); } catch (e) { /* nada */ } } return r; };
     let l = [];
-    if (lento) { for (let i = 0; i < 3; i++) { l.push(await una()); if (i < 2) await new Promise((ok) => setTimeout(ok, 46000)); } }
+    if (cel) { for (let i = 0; i < 3; i++) l.push(await una()); }
+    else if (lento) { for (let i = 0; i < 3; i++) { l.push(await una()); if (i < 2) await new Promise((ok) => setTimeout(ok, 46000)); } }
     else l = await Promise.all([una(), una(), una()]);
     A.setState("idle");
     l = l.filter(Boolean);
@@ -138,13 +193,21 @@
   async function crear(o) {
     o = Object.assign({ estilo: "", formato: "cuadrada", seed: Math.floor(Math.random() * 1e6) }, o);
     if (!o.formato) o.formato = "cuadrada";
-    if (!navigator.onLine) return R("🎨 Para crear imágenes necesito internet.", "err");
-    A.setState("thinking"); A.toast("🎨 Creando la imagen… (puede tardar unos segundos)", 5000);
-    const { prompt, texto, pos } = await preparar(o);
-    let { r, fallas } = await generar(prompt, o.formato, o.seed);
+    const ld = L28.localDe(o.desc); if (ld.local) { o.desc = ld.desc; o.local = true; }
+    const cel = await vaEnCelular(o);
+    if (!navigator.onLine && !cel) {
+      const st = await estadoLocal();
+      if (st && st.procesador !== false) return pickOps("🎨 No hay internet. Si descargas el creador de imágenes del celular (una sola vez, unos 2,1 GB), las hago aquí mismo, sin internet.", [["⬇️ Ver cómo", abrirAjustes]]);
+      return R("🎨 Para crear imágenes necesito internet.", "err");
+    }
+    if (o.local && !cel) A.toast("El creador de imágenes del celular no está descargado: la hago en la nube.", 4000);
+    A.setState("thinking"); A.toast(cel ? "🎨 La pinto en tu celular, sin internet (unos segundos; la primera vez un poco más)…" : "🎨 Creando la imagen… (puede tardar unos segundos)", 5000);
+    const pr = await preparar(o), { prompt, texto, pos } = pr;
+    let { r, fallas } = await generar(prompt, o.formato, o.seed, Object.assign({}, o, { descLocal: pr.descLocal }));
     if (r && texto) { try { r = await conTexto(r, texto, pos); } catch (e) { /* queda sin el texto */ } }
     A.setState("idle");
     if (!r) {
+      if (fallas.some((f) => /Paré la imagen/.test(f))) return R("🎨 Listo, paré la imagen.");
       return R("🎨 No pude crear la imagen ahora" + (fallas.length ? ` (${fallas.slice(-1)[0]})` : "") + ". Intenta de nuevo en un minuto." +
         (!clave("sensenova") ? " Si pones la clave gratis de SenseNova en Ajustes › Inteligencia artificial › Si la IA principal falla, tengo otra opción más." : ""), "err");
     }
@@ -253,6 +316,58 @@
     i2.addEventListener("change", () => { aj().imgMejorar = i2.checked; save(); });
     l2.append(i2, document.createTextNode(" Mejorar la descripción con la IA antes de crear la imagen (salen más detalladas)")); s.append(l2);
     box.append(s);
+    seccionLocal(box);
+  }
+  /** 3.42: «Crear imágenes sin internet»: bajar el modelo (una vez), cuándo usarlo, calidad y una prueba. */
+  function seccionLocal(box) {
+    if ($("#aj-342")) return;
+    const s = mk("div"); s.id = "aj-342";
+    s.append(mk("h3", "sub", "Crear imágenes sin internet"));
+    s.append(mk("p", "hint", `Jarvis puede pintar las imágenes dentro de tu celular: sin internet, sin clave y sin límite. Nada sale del celular. Usa ${L28.MODELO.nombre}; se descarga una sola vez. Es más sencillo que los de la nube y no escribe letras (el texto que pidas lo pone Jarvis encima).`));
+    const est = mk("p", "hint"); s.append(est);
+    const barra = mk("progress"); barra.max = 100; barra.value = 0; barra.hidden = true; barra.style.width = "100%"; s.append(barra);
+    const fila = mk("div", "row wrap"); s.append(fila);
+    const btn = (t, cls, fn) => { const b = mk("button", "btn small" + (cls ? " " + cls : ""), t); b.type = "button"; b.addEventListener("click", fn); fila.append(b); return b; };
+    const P = plug("ImagenLocal");
+    const pintar = async () => {
+      const st = await estadoLocal(true);
+      est.textContent = L28.estadoTexto(st);
+      bajar.hidden = !st || !!st.modelo || st.procesador === false; borrar.hidden = !st || !st.modelo; probar.hidden = !st || !st.modelo; cancelar.hidden = !(st && st.bajando);
+    };
+    const bajar = btn("⬇️ Descargar (unos 2,1 GB)", "primary", async () => {
+      if (!P) return;
+      const nc = navigator.connection || {};
+      if (nc.type === "cellular" && !confirm("Estás con datos móviles y son unos 2,1 GB. ¿Descargo igual?")) return;
+      bajar.disabled = true; barra.hidden = false; cancelar.hidden = false;
+      const oye = await P.addListener("progreso", (ev) => { barra.value = Math.max(0, ev.p || 0); est.textContent = `⬇️ Descargando… ${ev.p >= 0 ? ev.p + " % · " : ""}${ev.mb} MB`; });
+      try {
+        await P.descargar({ url: L28.MODELO.url, mb: L28.MODELO.mb });
+        A.toast("✅ Listo: ya puedo crear imágenes sin internet.", 5000);
+        const T = plug("Traductor"); if (T) T.descargar({ idioma: "es", wifi: true }).catch(() => {});   // para traducir la descripción sin internet
+      } catch (e) { A.toast("⚠️ " + (e.message || e), 6000); }
+      finally { if (oye && oye.remove) oye.remove(); bajar.disabled = false; barra.hidden = true; pintar(); }
+    });
+    const cancelar = btn("✕ Cancelar la descarga", "ghost", () => { if (P) P.cancelar().catch(() => {}); });
+    const probar = btn("🧪 Probar: un gato astronauta", "", async () => {
+      probar.disabled = true; const t0 = Date.now();
+      try { const r = await conCelular("a cute cat astronaut floating in space", "cuadrada", 42, { estilo: "caricatura" }); A.toast(r ? `✅ Lista en ${Math.round((Date.now() - t0) / 1000)} s. ¡Funciona!` : "⚠️ No salió la imagen.", 6000);
+        if (r) { const im = mk("img", "gen-img"); im.src = `data:${r.mime};base64,${r.b64}`; im.style.maxWidth = "220px"; s.append(im); } }
+      catch (e) { A.toast("⚠️ " + (e.message || e), 7000); }
+      finally { probar.disabled = false; }
+    });
+    const borrar = btn("🗑️ Borrar (libera el espacio)", "ghost", async () => { if (!P || !confirm("¿Borro el creador de imágenes del celular? Lo puedes volver a descargar.")) return; await P.borrar().catch(() => {}); pintar(); });
+    const sel = (titulo, clave, ops, def) => {
+      const lb = mk("label", "lbl", titulo), se = mk("select", "inp");
+      ops.forEach(([k, t]) => { const o = mk("option", "", t); o.value = k; se.append(o); });
+      se.value = aj()[clave] || def; se.addEventListener("change", () => { aj()[clave] = se.value; save(); });
+      s.append(lb, se);
+    };
+    sel("¿Cuándo pintarlas en el celular?", "imgLocal", [["respaldo", "Cuando no haya internet o fallen las de la nube"], ["siempre", "Siempre en mi celular (nada sale a internet)"], ["nunca", "Nunca"]], "respaldo");
+    sel("Calidad (más pasos = más detalle, pero tarda más)", "imgLocalCalidad", L28.CALIDADES.map(([k, t, n]) => [k, `${t} · ${n} pasos`]), "normal");
+    s.append(mk("p", "hint", `Con un celular como el tuyo, cada imagen tarda unos segundos (la primera vez un poco más, mientras abre el modelo). Licencia del modelo: ${L28.MODELO.licencia}.`));
+    if (!P) est.textContent = L28.estadoTexto(null), [bajar, cancelar, probar, borrar].forEach((b) => (b.hidden = true));
+    else pintar();
+    box.append(s);
   }
 
   // ======================================================================== ENGANCHES
@@ -262,6 +377,7 @@
     const raw = String(text || "");
     const m = raw.match(/^\s*c[aá]mbiale\s*:?\s+(.{3,})$/i);
     if (m && ultima) return { i338: "crear", it: { desc: ultima.desc + ". Cambio: " + m[1].trim(), estilo: ultima.estilo, formato: ultima.formato } };
+    if (L28.localIntent(raw)) return { i338: "local" };                         // 3.42
     const c = L.crearIntent(raw);
     if (c) return { i338: c.ci, it: c };
     return base.intent(text);
@@ -269,6 +385,13 @@
   X.run = async function (it, text) {
     if (!it.i338) return base.run(it, text);
     if (it.i338 === "abrir") return hoja();
+    if (it.i338 === "local") {
+      const st = await estadoLocal(true);
+      if (!st) return R("🎨 Crear imágenes sin internet funciona en la app instalada en el celular.");
+      if (st.procesador === false) return R(L28.estadoTexto(st), "err");
+      if (st.modelo) return R("✅ Ya puedo crear imágenes sin internet: di «dibújame…» y, si no hay internet, la pinto aquí mismo. Para hacerlas siempre en el celular: Ajustes › Crear imágenes sin internet.");
+      return pickOps("🎨 Puedo crear imágenes dentro de tu celular, sin internet y sin límite. Primero hay que descargar el creador (una sola vez, " + L28.estadoTexto(st).replace(/^Sin descargar\. /, "").replace(/^Ocupa/, "ocupa") + ")", [["⬇️ Abrir para descargarlo", abrirAjustes]]);
+    }
     return crear(it.it);
   };
   X.settings = function () {
@@ -279,9 +402,12 @@
     A = api; D = api.D;
     try { base.init(api); } catch (e) { console.error("init", e); }
     enMenu(); setTimeout(enMenu, 2000);
+    // 3.42: «Callar» también para la imagen que se está pintando en el celular
+    document.addEventListener("click", (ev) => { if (pintando && ev.target && ev.target.closest && ev.target.closest("#btn-callar")) pararCelular(); }, true);
     if (window.JL27 && !L.ESTILOS.some((x) => x[0] === "cine")) window.JL27.ESTILOS_MAS.forEach((x) => { if (!L.ESTILOS.some((y) => y[0] === x[0])) L.ESTILOS.push(x); });   // 3.40: más estilos
     const C = window.JL11 && window.JL11.CATALOGO;
     if (C && !C.some((x) => /Crear imágenes/.test(x[0]))) C.unshift(["🎨 Crear imágenes", ["Dibújame un gato astronauta", "Haz un logo para mi panadería", "Imagen de un atardecer en Cartagena, vertical para estados", "Crea una invitación de cumpleaños estilo caricatura", "Quiero crear una imagen"]]);
   };
+  X._a342 = { estado: estadoLocal, vaEnCelular, parar: pararCelular, abrirAjustes };
   X._a338 = { crear, generar, datos, sinNombres: (t) => sinNombres(t), hoja, guardar, compartir, ultima: () => ultima };
 })();
