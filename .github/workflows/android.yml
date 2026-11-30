@@ -151,6 +151,7 @@ jobs:
           python3 pruebas/e2e338.py
           python3 pruebas/e2e339.py
           python3 pruebas/e2e340.py
+          python3 pruebas/e2e341.py
 
       - uses: actions/upload-artifact@v5
         if: always()

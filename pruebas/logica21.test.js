@@ -61,3 +61,23 @@ test("SenseNova de respaldo (3.37.2)", () => {
   assert.equal(r.body.stream, false); assert.equal(r.body.response_format, undefined);
   assert.deepEqual(LL.pickModels("sensenova", ["sensenova-6.8-flash-lite", "sensenova-6.8-flash", "sensenova-u1.5-fast"]), ["sensenova-6.8-flash", "sensenova-6.8-flash-lite"]);
 });
+
+test("3.41: Z.ai (GLM) gratis de respaldo y para ver fotos", () => {
+  const LL = L0;
+  assert.ok(L.GRATIS.some((g) => g.prov === "zai" && /z\.ai\/manage-apikey/.test(g.clave)));
+  for (const f of ["usa z.ai de respaldo", "usa zai de respaldo", "pon GLM de segundo respaldo", "usa zhipu de respaldo"])
+    assert.equal(L.respaldoIntent(f).prov, "zai", f);
+  assert.equal(L.respaldoIntent("pon GLM de segundo respaldo").pos, 2);
+  const r = LL.chatRequest("zai", { key: "k", model: "glm-4.7-flash", system: "s", messages: [{ role: "user", content: "hola" }], json: true, temperature: 0.6 });
+  assert.equal(r.url, "https://api.z.ai/api/paas/v4/chat/completions");
+  assert.equal(r.headers.Authorization, "Bearer k");
+  assert.equal(r.body.stream, false); assert.deepEqual(r.body.thinking, { type: "disabled" }); assert.deepEqual(r.body.response_format, { type: "json_object" });
+  assert.equal(r.rapido, true);
+  // nunca un modelo de pago
+  assert.equal(LL.chatRequest("zai", { key: "k", model: "glm-5.3", messages: [{ role: "user", content: "x" }] }).body.model, "glm-4.7-flash");
+  // con foto: GLM-4.6V-Flash, imagen en base64
+  const v = LL.chatRequest("zai", { key: "k", model: "glm-4.7-flash", messages: [{ role: "user", content: "¿qué ves?", image: { mime: "image/jpeg", data: "AAA" } }], json: true, temperature: 1.4 });
+  assert.equal(v.body.model, "glm-4.6v-flash"); assert.equal(v.body.response_format, undefined); assert.equal(v.body.temperature, 1);
+  assert.equal(v.body.messages[0].content[1].image_url.url, "data:image/jpeg;base64,AAA");
+  assert.equal(LL.chatRequest("zai", { key: "k", model: "glm-4.7-flash", fast: false, messages: [{ role: "user", content: "x" }] }).body.thinking, undefined);
+});

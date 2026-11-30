@@ -14,7 +14,7 @@
     return fetchX(url, Object.assign({}, opts, { signal: c.signal })).finally(() => clearTimeout(t));
   }
   /** 3.33: las API que no aceptan llamadas desde la vista web (Numes) van por la vía nativa de Android (CapacitorHttp). */
-  const NATIVO = /^https:\/\/(?:api\.(?:numes\.ai|notion\.com)|token\.sensenova\.(?:ai|cn))\//;   // 3.37.2: también SenseNova                   // 3.34: también Notion
+  const NATIVO = /^https:\/\/(?:api\.(?:numes\.ai|notion\.com)|token\.sensenova\.(?:ai|cn)|api\.z\.ai)\//;   // 3.41: también Z.ai   // 3.37.2: también SenseNova                   // 3.34: también Notion
   function fetchX(url, init) {
     const C = window.Capacitor, H = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp;
     if (!H || !NATIVO.test(url)) return fetch(url, init);
@@ -69,6 +69,10 @@
     const libre = () => (window.JL16 && window.JL16.siguiente(rotacion(c), [], agotadosDe(c.prov))) || cache.m;
     if (ok && Date.now() - cache.t < 7 * 864e5 && (cache.v || 0) >= 326) return libre();
     let m = c.p.modelo, alt = [];
+    if (c.p.fijos) {                                                                   // 3.41: Z.ai no da la lista de modelos: solo los gratis
+      c.a.modeloAuto[c.prov] = { m: c.p.fijos[0], alt: c.p.fijos.slice(1), t: Date.now(), k: cacheKey(c), v: 326 }; window.JD.save();
+      return (window.JL16 && window.JL16.siguiente(c.p.fijos, [], agotadosDe(c.prov))) || c.p.fijos[0];
+    }
     try {
       const r = L.modelsRequest(c.prov, c.key, c.base);
       const res = await fetchT(r.url, { headers: r.headers }, 6000);
@@ -129,7 +133,14 @@
     const vale = (x) => x.prov === "local" || x.prov === "propio" || !!x.key;
     const mal = (x) => nube(x) && (!k.online || (ruta.agotado[x.prov] || 0) > hoy || (auto && (ruta.caida > hoy || k.lenta)));
     const buenas = lista.filter((x) => vale(x) && !mal(x)), malas = lista.filter((x) => vale(x) && mal(x));
-    const out = buenas.concat(malas);
+    let out = buenas.concat(malas);
+    // 3.41: con una foto, si la principal falla la ve GLM-4.6V-Flash de Z.ai (gratis) aunque no esté en la cadena, y se saltan las IA que no ven fotos
+    if (opts && (opts.messages || []).some((m) => m.image)) {
+      const z = cfgFor("zai", false);
+      // (aunque GLM-4.7-Flash se haya quedado sin cupo: el de fotos tiene su propio cupo)
+      if (z.key && k.online && c.prov !== "zai" && !out.some((x) => x.prov === "zai")) out.splice(1, 0, z);
+      if (out.length > 1) out = out.filter((x, i) => i === 0 || !x.p.sinVista);
+    }
     return out.length ? out : [c];
   }
   function anunciar(modo, cual) {

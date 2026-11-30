@@ -237,13 +237,13 @@
       prefer: [/^claude-haiku/, /^claude-sonnet/, /^claude/], clave: "https://console.anthropic.com/settings/keys", pista: "sk-ant-…" },
     // 3.2: más proveedores (todos hablan el formato de OpenAI)
     // 3.32: Groq gratis (sin tarjeta, unas 1.000 preguntas al día): GPT-OSS 120B o Qwen 3.8 (los Llama 3.1 ya no están en el plan gratis)
-    groq: { nombre: "Groq", tipo: "openai", modelo: "openai/gpt-oss-120b", base: "https://api.groq.com/openai/v1", nota: "gratis, sin tarjeta, muy rápida",
+    groq: { nombre: "Groq", tipo: "openai", modelo: "openai/gpt-oss-120b", base: "https://api.groq.com/openai/v1", nota: "gratis, sin tarjeta, muy rápida", sinVista: true,
       prefer: [/gpt-oss-120b/, /qwen3\.\d+-\d+b|qwen3-\d+b/, /llama-3\.3-70b/, /llama-4/, /gpt-oss/, /instant/, /^llama/, /gemma|qwen|mistral/], clave: "https://console.groq.com/keys", pista: "gsk_…" },
     // 3.32: primero los modelos gratis («:free»), que no gastan créditos
     openrouter: { nombre: "OpenRouter", tipo: "openai", modelo: "", base: "https://openrouter.ai/api/v1", nota: "muchos modelos, varios gratis",
       prefer: [/^google\/gemma-4-31b[\w.-]*:free$/, /^google\/gemma[\w.-]*:free$/, /:free$/, /^google\/gemini-[\d.]+-flash-lite$/, /^google\/gemini-[\d.]+-flash$/, /^openai\/gpt-[\d.]+-mini$/], clave: "https://openrouter.ai/keys", pista: "sk-or-…" },
     // 3.26: DeepSeek V4.1 Flash («deepseek-flash» siempre apunta a la Flash más nueva; «deepseek-chat» quedó obsoleto)
-    deepseek: { nombre: "DeepSeek V4.1 Flash", tipo: "openai", modelo: "deepseek-flash", base: "https://api.deepseek.com", nota: "barata y rápida, buena segunda opción",
+    deepseek: { nombre: "DeepSeek V4.1 Flash", tipo: "openai", modelo: "deepseek-flash", base: "https://api.deepseek.com", nota: "barata y rápida, buena segunda opción", sinVista: true,
       prefer: [/^deepseek-flash$/, /^deepseek-v[\d.]+-flash$/, /^deepseek-chat$/], clave: "https://platform.deepseek.com/api_keys", pista: "sk-…" },
     mistral: { nombre: "Mistral", tipo: "openai", modelo: "mistral-small-latest", base: "https://api.mistral.ai/v1", nota: "con nivel gratuito",
       prefer: [/^mistral-small-latest$/, /^ministral-8b-latest$/, /small/], clave: "https://console.mistral.ai/api-keys", pista: "…" },
@@ -255,6 +255,10 @@
     // Su pasarela es estricta y no deja llamar desde la vista web: va por la vía nativa de Android, sin streaming y sin «response_format».
     sensenova: { nombre: "SenseNova", tipo: "openai", modelo: "sensenova-6.8-flash", base: "https://token.sensenova.ai/v1", nota: "gratis en fase beta", nativo: true, sinStream: true,
       prefer: [/^sensenova-[\d.]+-flash$/, /^sensenova-[\d.]+-flash-lite$/, /^sensenova-[\d.]+(?!.*\bu\d)/], clave: "https://platform.sensenova.ai/console", pista: "clave de Console › API Keys" },
+    // 3.41: Z.ai (Zhipu, GLM): GLM-4.7-Flash y GLM-4.5-Flash gratis para conversar y GLM-4.6V-Flash gratis para ver fotos.
+    // Solo los modelos gratis (nunca GLM-5.3, que es de pago). Va por la vía nativa de Android, sin streaming, y sin «pensar» para responder rápido.
+    zai: { nombre: "Z.ai (GLM)", tipo: "openai", modelo: "glm-4.7-flash", base: "https://api.z.ai/api/paas/v4", nota: "gratis (GLM-4.7-Flash)", nativo: true, sinStream: true,
+      fijos: ["glm-4.7-flash", "glm-4.5-flash"], vision: "glm-4.6v-flash", prefer: [/^glm-4\.7-flash$/, /^glm-4\.5-flash$/], clave: "https://z.ai/manage-apikey/apikey-list", pista: "clave de API Keys" },
     propio: { nombre: "Servidor propio (Ollama o LM Studio en tu PC)", tipo: "openai", modelo: "", base: "", propio: true, sinClave: true, nota: "en tu wifi, sin costo",
       prefer: [/qwen|llama|gemma|mistral|phi/i], clave: "https://ollama.com/download", pista: "(no necesita clave)" },
     local: { nombre: "IA del celular (sin internet)", tipo: "local", modelo: "", base: "", sinClave: true, nota: "funciona sin internet; más lenta y sencilla",
@@ -330,11 +334,19 @@
       const body = { model, messages: msgs, stream, max_tokens: maxTokens, temperature };
       if (provider === "numes") { body.stream = false; body.provider = { max_price: { prompt: 0, completion: 0 } }; }   // 3.33: nunca un modelo de pago
       if (provider === "sensenova") body.stream = false;                 // 3.37.2: por la vía nativa (sin streaming)
-      if (json && provider !== "sensenova") body.response_format = { type: "json_object" };   // (SenseNova lo rechaza: el JSON lo pide la instrucción)
+      const conFoto = messages.some((m) => m.image);
+      if (provider === "zai") {                                          // 3.41: Z.ai
+        body.stream = false;
+        if (!p.fijos.concat(p.vision).includes(body.model)) body.model = p.fijos[0];   // nunca un modelo de pago
+        if (conFoto) body.model = p.vision;                              // las fotos las ve GLM-4.6V-Flash (también gratis)
+        body.temperature = Math.min(1, Math.max(0, temperature));
+        if (fast) body.thinking = { type: "disabled" };
+      }
+      if (json && provider !== "sensenova" && !(provider === "zai" && conFoto)) body.response_format = { type: "json_object" };   // (SenseNova lo rechaza: el JSON lo pide la instrucción)
       const headers = { "content-type": "application/json" };
       if (key) headers.Authorization = `Bearer ${key}`;
       if (provider === "openrouter") { headers["X-Title"] = "Jarvis Docente"; }
-      return { url: `${b}/chat/completions`, headers, body, rapido: false };
+      return { url: `${b}/chat/completions`, headers, body, rapido: provider === "zai" && !!body.thinking };
     }
     const sp = fast ? speedOptions(provider, model) : null;
     if (provider === "gemini") {
