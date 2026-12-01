@@ -70,7 +70,7 @@ def main():
         pg.on("dialog", lambda d: d.accept())
         pg.goto(base); pg.wait_for_timeout(300)
         pg.evaluate("window.JD ? JD.save(true) : 0")
-        pg.evaluate("""(() => { const d = new Date(), M = (k, dia, monto, cat) => ({ id: 'g' + k, t: new Date(d.getFullYear(), d.getMonth() + k, dia, 12).getTime(), monto, cat, tipo: 'gasto', desc: cat });
+        pg.evaluate("""(() => { const d = new Date(), M = (k, dia, monto, cat) => ({ id: 'g' + k, t: new Date(d.getFullYear(), d.getMonth() + k, dia, k === 0 ? 0 : 12, 0, k === 0 ? 1 : 0).getTime(), monto, cat, tipo: 'gasto', desc: cat });
           localStorage.setItem('jarvis.android.v1', JSON.stringify({ ajustes: { proveedor: 'gemini', claves: { gemini: 'AIzaX' }, seguir: false, voz: false, v316: 1, vozJarvis316: 1, bienvenida: true, buscarAuto: false },
           gastos: [M(0, 1, 600000, 'Comida'), M(0, 1, 300000, 'Transporte'), M(-1, 5, 400000, 'Comida'), M(-1, 6, 300000, 'Transporte')],
           pagos: [{ nombre: 'Arriendo', dia: 28, monto: 1200000, pagos: [] }] })); })()""")
