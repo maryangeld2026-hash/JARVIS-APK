@@ -65,16 +65,43 @@
     return `Sin descargar. Ocupa unos ${(MODELO.mb / 1000).toFixed(1).replace(".", ",")} GB (mejor con wifi)` + (st.libreMb ? `; tienes ${(st.libreMb / 1024).toFixed(1).replace(".", ",")} GB libres` : "") + "." +
       (pocaRam ? ` ⚠️ Tu celular tiene ${Math.round(st.ramMb / 1024)} GB de RAM: puede quedarse sin memoria (lo ideal son 6 GB o más).` : "");
   }
-  /** «descarga el creador de imágenes», «crea imágenes sin internet», «¿puedes crear imágenes sin internet?» → {il: "ajustes"} */
-  function localIntent(text) {
-    const t = norm(text).replace(/^(?:jarvis|oye jarvis)\s+/, "");
-    if (/^(?:descarga|baja|instala|activa)(?:me)?\s+(?:el\s+)?(?:creador|generador|modelo|motor)\s+de\s+imagenes(?:\s+sin internet|\s+(?:en|del) (?:el |mi )?celular)?$/.test(t)) return { il: "ajustes" };
-    if (/^(?:quiero\s+)?(?:crear|hacer|generar)\s+imagenes\s+(?:sin internet|en mi celular|offline)$/.test(t)) return { il: "ajustes" };
-    if (/^(?:puedes|se puede|podes|sabes)\s+(?:crear|hacer|generar)\s+imagenes\s+(?:sin internet|en el celular|en mi celular|offline)$/.test(t)) return { il: "ajustes" };
+  /** 3.43: el creador de imágenes del celular se maneja hablando (sin ir a Ajustes).
+      → {ie: "descargar"|"cancelar"|"estado"|"probar"|"borrar"|"modo"|"calidad"|"estudio", modo?, calidad?} | null */
+  const CREADOR = "(?:el\\s+)?(?:creador|generador|modelo|motor)\\s+de\\s+imagenes(?:\\s+(?:sin internet|del celular|en (?:el |mi )?celular))?";
+  function estudioIntent(text) {
+    const t = norm(text).replace(/^(?:jarvis|oye jarvis|por favor)\s+/, "").replace(/\s+por favor$/, "");
+    let m;
+    if (new RegExp(`^(?:descarga|baja|instala|activa)(?:me)?\\s+${CREADOR}$`).test(t)) return { ie: "descargar" };
+    if (new RegExp(`^(?:cancela|para|deten)\\s+(?:la\\s+)?descarga\\s+(?:del\\s+)?(?:creador|generador|modelo)\\s+de\\s+imagenes$`).test(t)) return { ie: "cancelar" };
+    if (new RegExp(`^(?:prueba|proba|ensaya)\\s+${CREADOR}$`).test(t)) return { ie: "probar" };
+    if (new RegExp(`^(?:borra|elimina|quita|desinstala)\\s+${CREADOR}$`).test(t)) return { ie: "borrar" };
+    if (new RegExp(`^(?:como (?:esta|va)|estado de(?:l)?|que pasa con)\\s+${CREADOR}$`).test(t)) return { ie: "estado" };
+    if (/^(?:quiero\s+)?(?:crear|hacer|generar|pintar)\s+imagenes\s+(?:sin internet|offline)$|^(?:puedes|se puede|podes|sabes)\s+(?:crear|hacer|generar|pintar)\s+imagenes\s+(?:sin internet|en el celular|en mi celular|offline)$/.test(t)) return { ie: "estado" };
+    // dónde se pintan
+    if (/^(?:crea|haz|pinta|genera)(?:me)?\s+(?:las\s+|mis\s+)?imagenes\s+(?:siempre\s+)?(?:en (?:mi|el) celular|sin internet|sin la nube|en privado)$|^(?:las\s+)?imagenes\s+siempre\s+en (?:mi|el) celular$|^usa (?:siempre )?(?:mi|el) celular para (?:las |crear |hacer )?imagenes$/.test(t)) return { ie: "modo", modo: "siempre" };
+    if (/^(?:crea|haz|pinta|genera)(?:me)?\s+(?:las\s+|mis\s+)?imagenes\s+(?:siempre\s+)?en la nube$|^usa (?:siempre )?la nube para (?:las |crear |hacer )?imagenes$|^(?:no uses|no use) (?:mi|el) celular para (?:las )?imagenes$/.test(t)) return { ie: "modo", modo: "nunca" };
+    if (/^(?:las\s+)?imagenes en (?:modo )?automatico$|^(?:crea|haz|pinta)(?:me)?\s+(?:las\s+)?imagenes en automatico$/.test(t)) return { ie: "modo", modo: "respaldo" };
+    // calidad
+    if ((m = t.match(/^(?:pon(?:me)?\s+)?(?:la\s+)?calidad\s+(?:de\s+(?:las\s+)?imagenes\s+)?(?:en\s+)?(rapida|normal|media|detallada|alta|maxima|baja)$|^(?:imagenes|pinta las imagenes)\s+(?:mas\s+)?(rapidas|detalladas)$/))) {
+      const q = m[1] || m[2];
+      return { ie: "calidad", calidad: /rapid|baja/.test(q) ? "rapida" : /detallad|alta|maxima/.test(q) ? "detallada" : "normal" };
+    }
+    if (/^(?:abre\s+)?(?:el\s+)?estudio de imagenes$/.test(t)) return { ie: "estudio" };
     return null;
   }
+  /** Cómo se llama cada modo, para contarlo. */
+  const MODOS = { respaldo: "✨ Automático (en el celular solo si no hay internet o fallan las de la nube)", siempre: "📱 Siempre en tu celular (nada sale a internet)", nunca: "☁️ En la nube" };
+  /** En el estudio: [clave del estudio, nombre, modo guardado] */
+  const DONDE = [["auto", "✨ Automático", "respaldo"], ["nube", "☁️ Nube", "nunca"], ["celular", "📱 Mi celular", "siempre"]];
+  const dondeDe = (modo) => (DONDE.find((x) => x[2] === (modo || "respaldo")) || DONDE[0])[0];
+  /** Lo que muestra el botón 🎨 de arriba mientras trabaja. */
+  function insignia(o) {
+    if (o && o.bajando) return o.p >= 0 ? `${o.p}%` : "⬇";
+    if (o && o.pintando) return o.pasos ? `${Math.min(o.paso || 0, o.pasos)}/${o.pasos}` : "…";
+    return "";
+  }
 
-  const API = { norm, MODELO, CALIDADES, pasosDe, TAM, tamDe, NEGATIVO, orden, localDe, enIngles, promptLocal, ESTILO_EN, avanceTexto, estadoTexto, localIntent };
+  const API = { norm, MODELO, CALIDADES, pasosDe, TAM, tamDe, NEGATIVO, orden, localDe, enIngles, promptLocal, ESTILO_EN, avanceTexto, estadoTexto, estudioIntent, MODOS, DONDE, dondeDe, insignia };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.JL28 = API;
 })(typeof window !== "undefined" ? window : globalThis);

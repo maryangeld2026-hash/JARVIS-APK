@@ -92,6 +92,99 @@
     return t;
   }
   let pintando = false;
+  // ---------------------------------------------------------------- 3.43: la descarga y el avance se ven en el botón 🎨 de arriba, en el chat y en el estudio
+  const bajada = { activa: false, p: 0, mb: 0, error: "", oy: new Set(), promesa: null };
+  const pinta = { paso: 0, pasos: 0 };
+  function insignia() {
+    const b = $("#btn-img .img-ins"); if (!b) return;
+    const t = L28.insignia({ bajando: bajada.activa, p: bajada.p, pintando, paso: pinta.paso, pasos: pinta.pasos });
+    b.textContent = t; b.hidden = !t;
+  }
+  const avisar = () => { insignia(); bajada.oy.forEach((f) => { try { f(bajada); } catch (e) { console.error(e); } }); };
+  /** Baja el creador de imágenes (una sola vez). Si ya va bajando, devuelve la misma descarga. */
+  function descargarLocal() {
+    const P = plug("ImagenLocal");
+    if (!P) return Promise.reject(new Error("Crear imágenes sin internet funciona en la app instalada en el celular."));
+    if (bajada.activa && bajada.promesa) return bajada.promesa;
+    Object.assign(bajada, { activa: true, p: 0, mb: 0, error: "" }); avisar();
+    let oye = null;
+    bajada.promesa = (async () => {
+      oye = await P.addListener("progreso", (ev) => { bajada.p = Math.max(0, ev.p || 0); bajada.mb = ev.mb || 0; avisar(); });
+      await P.descargar({ url: L28.MODELO.url, mb: L28.MODELO.mb });
+      const T = plug("Traductor"); if (T) T.descargar({ idioma: "es", wifi: true }).catch(() => {});   // para traducir la descripción sin internet
+      return true;
+    })().catch((e) => { bajada.error = (e && e.message) || String(e); throw e; })
+      .finally(() => { bajada.activa = false; localT = 0; if (oye && oye.remove) oye.remove(); avisar(); });
+    return bajada.promesa;
+  }
+  function cancelarDescarga() { const P = plug("ImagenLocal"); if (P) P.cancelar().catch(() => {}); }
+  const mbTxt = (mb) => mb >= 1000 ? (mb / 1024).toFixed(1).replace(".", ",") + " GB" : mb + " MB";
+  /** Una barra de descarga que se actualiza sola (para el chat y el estudio). → elemento */
+  function barraDescarga(alTerminar) {
+    const box = mk("div", "img-bajada"), bar = mk("progress"), txt = mk("small", "hint"), cancel = mk("button", "chip", "✕ Cancelar");
+    bar.max = 100; bar.style.width = "100%"; cancel.type = "button"; cancel.addEventListener("click", cancelarDescarga);
+    box.append(bar, txt, cancel);
+    const f = (b) => {
+      bar.value = b.p; txt.textContent = b.activa ? `⬇️ Descargando… ${b.p} % · ${mbTxt(b.mb)} de unos ${(L28.MODELO.mb / 1000).toFixed(1).replace(".", ",")} GB` : "";
+      if (!b.activa) { bajada.oy.delete(f); bar.hidden = true; cancel.hidden = true; if (alTerminar) alTerminar(!b.error, b.error); }
+    };
+    bajada.oy.add(f); f(bajada);
+    return box;
+  }
+  /** En el chat: «⬇️ Descargando…» con su barra; al terminar, el resultado y qué hacer. */
+  async function descargarEnChat() {
+    const st = await estadoLocal(true);
+    if (!st) return R("🎨 Crear imágenes sin internet funciona en la app instalada en el celular.");
+    if (st.procesador === false) return R(L28.estadoTexto(st), "err");
+    if (st.modelo) return pickOps("✅ El creador de imágenes ya está descargado: pinto en tu celular, sin internet.", [["🧪 Probarlo", probarEnChat], ["🎨 Crear una imagen", () => hoja()]]);
+    const nc = navigator.connection || {};
+    if (!navigator.onLine) return R("⬇️ Para descargarlo necesito internet (una sola vez, unos 2,1 GB).", "err");
+    descargarLocal().catch(() => {});                                            // (primero arranca: la barra la sigue)
+    const { e } = A.add("assistant", `⬇️ Descargando el creador de imágenes (${L28.MODELO.nombre}, unos 2,1 GB). Una sola vez; puedes seguir usando a Jarvis mientras tanto.` + (nc.type === "cellular" ? " ⚠️ Estás con datos móviles." : ""), "tool");
+    const fin = mk("div", "doc-acts");
+    e.append(barraDescarga((ok, err) => {
+      const msg = mk("p", "", ok ? "✅ Listo: ya puedo crear imágenes dentro de tu celular, sin internet." : /cancelad/i.test(err) ? "Descarga cancelada. Si la retomas, sigue donde iba." : "⚠️ " + err);
+      fin.before(msg);
+      const b = (t, fn) => { const x = mk("button", "chip", t); x.type = "button"; x.addEventListener("click", fn); fin.append(x); };
+      if (ok) { b("🧪 Probar", probarEnChat); b("📱 Hacerlas siempre aquí", () => ponerModo("siempre")); b("🎨 Crear una imagen", () => hoja()); A.say("Listo, ya puedo crear imágenes sin internet."); }
+      else b("⬇️ Reintentar", descargarEnChat);
+    }), fin);
+    $("#chat").scrollTop = $("#chat").scrollHeight;
+    A.say("Empiezo a descargar el creador de imágenes. Te aviso cuando esté listo.");
+  }
+  async function probarEnChat() {
+    const st = await estadoLocal(true);
+    if (!st || !st.modelo) return pickOps("Primero hay que descargar el creador de imágenes (una sola vez, unos 2,1 GB).", [["⬇️ Descargarlo", descargarEnChat]]);
+    A.setState("thinking"); const t0 = Date.now();
+    try {
+      const r = await conCelular("a cute cat astronaut floating in space", "cuadrada", 42, { estilo: "caricatura" });
+      A.setState("idle");
+      if (!r) return R("⚠️ No salió la imagen.", "err");
+      const seg = Math.round((Date.now() - t0) / 1000);
+      ultima = { desc: "gato astronauta (prueba)", estilo: "caricatura", formato: "cuadrada", b64: r.b64, mime: r.mime, por: r.por, src: `data:${r.mime};base64,${r.b64}` };
+      mostrar(ultima);
+      R(`🧪 Funciona: tardó ${seg} s en tu celular (calidad ${(L28.CALIDADES.find((x) => x[0] === (aj().imgLocalCalidad || "rapida")) || L28.CALIDADES[0])[1].replace(/^\S+\s/, "").toLowerCase()}).` + (seg > 60 ? " Si te parece lento, quédate en «rápida» o usa la nube cuando haya internet." : ""));
+    } catch (e) { A.setState("idle"); if (e && e.code === "cancelado") return R("🎨 Listo, paré la prueba."); R("⚠️ " + (e.message || e), "err"); }
+  }
+  function ponerModo(m) {
+    aj().imgLocal = m; save();
+    const r = $("#img-sh .img-donde"); if (r) r.querySelectorAll(".chip").forEach((y) => y.classList.toggle("on", y.dataset.k === L28.dondeDe(m)));
+    return R("🎨 Listo. Las imágenes: " + L28.MODOS[m] + ".");
+  }
+  async function estadoEnChat() {
+    const st = await estadoLocal(true);
+    if (!st) return R("🎨 Crear imágenes sin internet funciona en la app instalada en el celular.");
+    if (st.procesador === false) return R(L28.estadoTexto(st), "err");
+    if (bajada.activa) return R(`⬇️ Lo estoy descargando: ${bajada.p} % (${mbTxt(bajada.mb)}).`);
+    const cal = (L28.CALIDADES.find((x) => x[0] === (aj().imgLocalCalidad || "rapida")) || L28.CALIDADES[0]);
+    if (!st.modelo) return pickOps("🎨 Puedo crear imágenes dentro de tu celular, sin internet y sin límite. Primero hay que descargar el creador, una sola vez: " + L28.estadoTexto(st).replace(/^Sin descargar\. /, "").replace(/^Ocupa/, "ocupa"), [["⬇️ Descargarlo ahora", descargarEnChat]]);
+    const m = aj().imgLocal || "respaldo";
+    return pickOps(`${L28.estadoTexto(st)}\n\n• Dónde: ${L28.MODOS[m]}\n• Calidad: ${cal[1]} (${cal[2]} pasos)`,
+      [["🧪 Probar", probarEnChat], m === "siempre" ? ["✨ Automático", () => ponerModo("respaldo")] : ["📱 Siempre aquí", () => ponerModo("siempre")], ["🗑️ Borrarlo", borrarEnChat]]);
+  }
+  function borrarEnChat() {
+    return pickOps("¿Borro el creador de imágenes del celular? Libera unos 2,1 GB y lo puedes volver a descargar cuando quieras.", [["🗑️ Sí, bórralo", async () => { const P = plug("ImagenLocal"); if (P) await P.borrar().catch(() => {}); localT = 0; R("🗑️ Listo, lo borré. Las imágenes se siguen creando en la nube."); }], ["No", () => R("Listo, lo dejo.")]]);
+  }
   const pickOps = (t, ops) => (X._vida && X._vida.pick) ? X._vida.pick(t, ops, false) : R(t);
   function abrirAjustes() {
     const b = $("#btn-ajustes"); if (b) b.click();
@@ -105,12 +198,12 @@
     const [w, h] = L28.tamDe(fmt);
     let oye = null;
     try {
-      oye = await P.addListener("paso", (ev) => { const t = L28.avanceTexto(ev); if (t && A) A.toast(t, 4000); });
-      pintando = true;
+      oye = await P.addListener("paso", (ev) => { pinta.paso = ev.paso || 0; pinta.pasos = ev.pasos || 0; insignia(); const t = L28.avanceTexto(ev); if (t && A) A.toast(t, 4000); });
+      pintando = true; pinta.paso = 0; pinta.pasos = L28.pasosDe(aj().imgLocalCalidad); insignia();
       const r = await P.generar({ prompt: L28.promptLocal(en, est), negativo: L28.NEGATIVO, ancho: w, alto: h, pasos: L28.pasosDe(aj().imgLocalCalidad), cfg: 1.0, semilla: seed == null ? Math.floor(Math.random() * 1e9) : seed });
       if (window.JDIAG) window.JDIAG.log("imagen", `celular · ${r.ms} ms (pintar ${r.msPintar} ms) · ${w}×${h}`);
       return { b64: r.b64, mime: r.mime || "image/png", por: "tu celular (sin internet)", ms: r.ms };
-    } finally { pintando = false; if (oye && oye.remove) oye.remove(); }
+    } finally { pintando = false; insignia(); if (oye && oye.remove) oye.remove(); }
   }
   function pararCelular() { const P = plug("ImagenLocal"); if (pintando && P) P.detener().catch(() => {}); }
 
@@ -197,7 +290,7 @@
     const cel = await vaEnCelular(o);
     if (!navigator.onLine && !cel) {
       const st = await estadoLocal();
-      if (st && st.procesador !== false) return pickOps("🎨 No hay internet. Si descargas el creador de imágenes del celular (una sola vez, unos 2,1 GB), las hago aquí mismo, sin internet.", [["⬇️ Ver cómo", abrirAjustes]]);
+      if (st && st.procesador !== false) return pickOps("🎨 No hay internet. Si descargas el creador de imágenes del celular (una sola vez, unos 2,1 GB, cuando vuelva el internet), las hago aquí mismo, sin internet.", [["⬇️ Descargarlo", descargarEnChat]]);
       return R("🎨 Para crear imágenes necesito internet.", "err");
     }
     if (o.local && !cel) A.toast("El creador de imágenes del celular no está descargado: la hago en la nube.", 4000);
@@ -227,6 +320,7 @@
     b("📤 Compartir", () => compartir(u));
     b("🔄 Otra versión", () => crear({ desc: u.desc, estilo: u.estilo, formato: u.formato }));
     b("🖼️ 3 opciones", () => opcionesVarias(u));
+    if (!/celular/.test(u.por || "") && localSt && localSt.modelo) b("📱 Hacerla en mi celular", () => crear({ desc: u.desc, estilo: u.estilo, formato: u.formato, local: true }));   // 3.43
     b("🎭 Otro estilo", () => opciones("estilo", u));
     b("📐 Otro formato", () => opciones("formato", u));
     b("✏️ Cambiarle algo", () => { const i = $("#in-texto"); if (i) { i.value = "cámbiale: "; i.focus(); } A.toast("Escribe qué le cambio (por ejemplo: «cámbiale: que sea de noche»).", 4000); });
@@ -290,11 +384,50 @@
       ta.value = ej; sel.estilo = est; sel.formato = fmt;
       sc.querySelectorAll(".img-ops[data-que]").forEach((r) => r.querySelectorAll(".chip").forEach((y) => y.classList.toggle("on", y.dataset.k === sel[r.dataset.que])));
       ta.focus(); }); pl.append(c); });
-    sc.append(mk("p", "hint", "Plantillas (toca una y cambia lo que quieras):"), pl, ta, mk("p", "hint", "Estilo (opcional):"), fila("estilo", L.ESTILOS), mk("p", "hint", "Formato:"), fila("formato", L.FORMATOS), ir,
+    sc.append(mk("p", "hint", "Plantillas (toca una y cambia lo que quieras):"), pl, ta, mk("p", "hint", "Estilo (opcional):"), fila("estilo", L.ESTILOS), mk("p", "hint", "Formato:"), fila("formato", L.FORMATOS));
+    // 3.43: dónde se pinta (y el creador del celular), aquí mismo y no en Ajustes
+    if (plug("ImagenLocal")) sc.append(dondePintar());
+    sc.append(ir,
       mk("p", "hint", "Si escribes «que diga …» o pones el texto entre comillas, Jarvis lo escribe encima, bien escrito."),
       mk("p", "hint", "También lo puedes decir: «dibújame un perro con gafas, estilo caricatura, vertical»."));
     inn.append(hd, sc); sh.append(inn); document.body.append(sh); sh.hidden = false;
     setTimeout(() => ta.focus(), 100);
+  }
+  /** 3.43: «¿Dónde la pinto?» ✨ Automático · ☁️ Nube · 📱 Mi celular, con la descarga y la calidad ahí mismo. */
+  function dondePintar() {
+    const box = mk("div", "img-estudio");
+    box.append(mk("p", "hint", "¿Dónde la pinto?"));
+    const fila = mk("div", "sug img-ops img-donde");
+    const info = mk("div", "img-local-info");
+    const cals = mk("div", "sug img-ops img-cal");
+    L28.CALIDADES.forEach(([k, t, n]) => { const c = mk("button", "chip" + ((aj().imgLocalCalidad || "rapida") === k ? " on" : ""), `${t} · ${n} pasos`); c.type = "button"; c.dataset.k = k;
+      c.addEventListener("click", () => { aj().imgLocalCalidad = k; save(); cals.querySelectorAll(".chip").forEach((y) => y.classList.toggle("on", y.dataset.k === k)); }); cals.append(c); });
+    const pintar = async () => {
+      const st = await estadoLocal(true); info.textContent = "";
+      const listo = !!(st && st.modelo), donde = L28.dondeDe(aj().imgLocal);
+      cals.hidden = !listo || donde === "nube";
+      if (st && st.procesador === false) { info.append(mk("small", "hint", "📱 " + L28.estadoTexto(st))); return; }
+      if (bajada.activa) { info.append(barraDescarga(() => pintar())); return; }
+      if (!listo && donde !== "nube") {
+        const b = mk("button", "btn small primary", "⬇️ Descargar el creador del celular (unos 2,1 GB)"); b.type = "button";
+        b.addEventListener("click", () => { descargarLocal().catch((e) => A.toast("⚠️ " + (e.message || e), 6000)); pintar(); });
+        info.append(mk("small", "hint", donde === "celular" ? "Para pintar en tu celular (sin internet, sin límite) hay que descargarlo una vez. Mientras tanto la hago en la nube." : "Si lo descargas (una vez), cuando no haya internet la pinto en tu celular."), b);
+      } else if (listo) info.append(mk("small", "hint", donde === "celular" ? "📱 Se pinta en tu celular: nada sale a internet. Tarda un poco más que la nube." : donde === "auto" ? "✨ En la nube cuando hay internet; en tu celular si no hay o si fallan." : "☁️ Solo en la nube."));
+    };
+    L28.DONDE.forEach(([k, t, modo]) => { const c = mk("button", "chip" + (L28.dondeDe(aj().imgLocal) === k ? " on" : ""), t); c.type = "button"; c.dataset.k = k;
+      c.addEventListener("click", () => { aj().imgLocal = modo; save(); fila.querySelectorAll(".chip").forEach((y) => y.classList.toggle("on", y.dataset.k === k)); pintar(); }); fila.append(c); });
+    box.append(fila, info, cals);
+    pintar();
+    return box;
+  }
+  /** 3.43: el botón 🎨 arriba (siempre a la vista): abre el estudio; muestra el avance de la descarga o de la imagen. */
+  function botonArriba() {
+    if ($("#btn-img")) return;
+    const aj0 = $("#btn-ajustes"); if (!aj0) return;
+    const b = mk("button", "icon-btn img-top"); b.id = "btn-img"; b.type = "button"; b.setAttribute("aria-label", "Crear imagen");
+    b.append(mk("span", "img-ic", "🎨"), mk("span", "img-ins")); b.querySelector(".img-ins").hidden = true;
+    b.addEventListener("click", () => hoja());
+    aj0.before(b); insignia();
   }
   function enMenu() {
     const menu = $("#adj-menu"); if (!menu || $("#adj-img", menu)) return;
@@ -318,55 +451,17 @@
     box.append(s);
     seccionLocal(box);
   }
-  /** 3.42: «Crear imágenes sin internet»: bajar el modelo (una vez), cuándo usarlo, calidad y una prueba. */
+  /** 3.43: en Ajustes solo queda dónde está (todo se maneja desde el 🎨 de arriba o hablando). */
   function seccionLocal(box) {
     if ($("#aj-342")) return;
     const s = mk("div"); s.id = "aj-342";
     s.append(mk("h3", "sub", "Crear imágenes sin internet"));
-    s.append(mk("p", "hint", `Jarvis puede pintar las imágenes dentro de tu celular: sin internet, sin clave y sin límite. Nada sale del celular. Usa ${L28.MODELO.nombre}; se descarga una sola vez. Es más sencillo que los de la nube y no escribe letras (el texto que pidas lo pone Jarvis encima).`));
     const est = mk("p", "hint"); s.append(est);
-    const barra = mk("progress"); barra.max = 100; barra.value = 0; barra.hidden = true; barra.style.width = "100%"; s.append(barra);
-    const fila = mk("div", "row wrap"); s.append(fila);
-    const btn = (t, cls, fn) => { const b = mk("button", "btn small" + (cls ? " " + cls : ""), t); b.type = "button"; b.addEventListener("click", fn); fila.append(b); return b; };
-    const P = plug("ImagenLocal");
-    const pintar = async () => {
-      const st = await estadoLocal(true);
-      est.textContent = L28.estadoTexto(st);
-      bajar.hidden = !st || !!st.modelo || st.procesador === false; borrar.hidden = !st || !st.modelo; probar.hidden = !st || !st.modelo; cancelar.hidden = !(st && st.bajando);
-    };
-    const bajar = btn("⬇️ Descargar (unos 2,1 GB)", "primary", async () => {
-      if (!P) return;
-      const nc = navigator.connection || {};
-      if (nc.type === "cellular" && !confirm("Estás con datos móviles y son unos 2,1 GB. ¿Descargo igual?")) return;
-      bajar.disabled = true; barra.hidden = false; cancelar.hidden = false;
-      const oye = await P.addListener("progreso", (ev) => { barra.value = Math.max(0, ev.p || 0); est.textContent = `⬇️ Descargando… ${ev.p >= 0 ? ev.p + " % · " : ""}${ev.mb} MB`; });
-      try {
-        await P.descargar({ url: L28.MODELO.url, mb: L28.MODELO.mb });
-        A.toast("✅ Listo: ya puedo crear imágenes sin internet.", 5000);
-        const T = plug("Traductor"); if (T) T.descargar({ idioma: "es", wifi: true }).catch(() => {});   // para traducir la descripción sin internet
-      } catch (e) { A.toast("⚠️ " + (e.message || e), 6000); }
-      finally { if (oye && oye.remove) oye.remove(); bajar.disabled = false; barra.hidden = true; pintar(); }
-    });
-    const cancelar = btn("✕ Cancelar la descarga", "ghost", () => { if (P) P.cancelar().catch(() => {}); });
-    const probar = btn("🧪 Probar: un gato astronauta", "", async () => {
-      probar.disabled = true; const t0 = Date.now();
-      try { const r = await conCelular("a cute cat astronaut floating in space", "cuadrada", 42, { estilo: "caricatura" }); A.toast(r ? `✅ Lista en ${Math.round((Date.now() - t0) / 1000)} s. ¡Funciona!` : "⚠️ No salió la imagen.", 6000);
-        if (r) { const im = mk("img", "gen-img"); im.src = `data:${r.mime};base64,${r.b64}`; im.style.maxWidth = "220px"; s.append(im); } }
-      catch (e) { A.toast("⚠️ " + (e.message || e), 7000); }
-      finally { probar.disabled = false; }
-    });
-    const borrar = btn("🗑️ Borrar (libera el espacio)", "ghost", async () => { if (!P || !confirm("¿Borro el creador de imágenes del celular? Lo puedes volver a descargar.")) return; await P.borrar().catch(() => {}); pintar(); });
-    const sel = (titulo, clave, ops, def) => {
-      const lb = mk("label", "lbl", titulo), se = mk("select", "inp");
-      ops.forEach(([k, t]) => { const o = mk("option", "", t); o.value = k; se.append(o); });
-      se.value = aj()[clave] || def; se.addEventListener("change", () => { aj()[clave] = se.value; save(); });
-      s.append(lb, se);
-    };
-    sel("¿Cuándo pintarlas en el celular?", "imgLocal", [["respaldo", "Cuando no haya internet o fallen las de la nube"], ["siempre", "Siempre en mi celular (nada sale a internet)"], ["nunca", "Nunca"]], "respaldo");
-    sel("Calidad (más pasos = más detalle, pero tarda más)", "imgLocalCalidad", L28.CALIDADES.map(([k, t, n]) => [k, `${t} · ${n} pasos`]), "rapida");
-    s.append(mk("p", "hint", `Cuánto tarda depende del celular: de unos segundos a un par de minutos por imagen (la primera vez un poco más, mientras abre el modelo). Toca «Probar» para ver cuánto tarda el tuyo. Licencia del modelo: ${L28.MODELO.licencia}.`));
-    if (!P) est.textContent = L28.estadoTexto(null), [bajar, cancelar, probar, borrar].forEach((b) => (b.hidden = true));
-    else pintar();
+    s.append(mk("p", "hint", "Se maneja desde el botón 🎨 de arriba (¿Dónde la pinto? › 📱 Mi celular) o hablando: «descarga el creador de imágenes», «crea las imágenes en mi celular», «calidad de las imágenes detallada», «prueba el creador de imágenes»."));
+    const b = mk("button", "btn small", "🎨 Abrir el estudio de imágenes"); b.type = "button";
+    b.addEventListener("click", () => { const c = $("#ajustes .sheet-h .icon-btn, #aj-cerrar"); if (c) c.click(); const a = $("#ajustes"); if (a) a.classList.remove("open"); hoja(); });
+    s.append(b);
+    estadoLocal(true).then((st) => { est.textContent = L28.estadoTexto(st); }).catch(() => {});
     box.append(s);
   }
 
@@ -377,7 +472,7 @@
     const raw = String(text || "");
     const m = raw.match(/^\s*c[aá]mbiale\s*:?\s+(.{3,})$/i);
     if (m && ultima) return { i338: "crear", it: { desc: ultima.desc + ". Cambio: " + m[1].trim(), estilo: ultima.estilo, formato: ultima.formato } };
-    if (L28.localIntent(raw)) return { i338: "local" };                         // 3.42
+    const ei = L28.estudioIntent(raw); if (ei) return { i338: "estudio", ei };   // 3.43: el creador del celular, hablando
     const c = L.crearIntent(raw);
     if (c) return { i338: c.ci, it: c };
     return base.intent(text);
@@ -385,12 +480,20 @@
   X.run = async function (it, text) {
     if (!it.i338) return base.run(it, text);
     if (it.i338 === "abrir") return hoja();
-    if (it.i338 === "local") {
-      const st = await estadoLocal(true);
-      if (!st) return R("🎨 Crear imágenes sin internet funciona en la app instalada en el celular.");
-      if (st.procesador === false) return R(L28.estadoTexto(st), "err");
-      if (st.modelo) return R("✅ Ya puedo crear imágenes sin internet: di «dibújame…» y, si no hay internet, la pinto aquí mismo. Para hacerlas siempre en el celular: Ajustes › Crear imágenes sin internet.");
-      return pickOps("🎨 Puedo crear imágenes dentro de tu celular, sin internet y sin límite. Primero hay que descargar el creador (una sola vez, " + L28.estadoTexto(st).replace(/^Sin descargar\. /, "").replace(/^Ocupa/, "ocupa") + ")", [["⬇️ Abrir para descargarlo", abrirAjustes]]);
+    if (it.i338 === "estudio") {
+      const e = it.ei;
+      if (e.ie === "descargar") return descargarEnChat();
+      if (e.ie === "cancelar") { if (!bajada.activa) return R("No estoy descargando nada."); cancelarDescarga(); return R("Listo, paro la descarga. Si la retomas, sigue donde iba."); }
+      if (e.ie === "probar") return probarEnChat();
+      if (e.ie === "borrar") return borrarEnChat();
+      if (e.ie === "estudio") return hoja();
+      if (e.ie === "modo") {
+        const st = await estadoLocal(true);
+        if (e.modo === "siempre" && !(st && st.modelo)) { aj().imgLocal = "siempre"; save(); return pickOps("📱 Listo: las pintaré en tu celular. Primero hay que descargar el creador, una sola vez (unos 2,1 GB); mientras tanto las hago en la nube.", [["⬇️ Descargarlo ahora", descargarEnChat]]); }
+        return ponerModo(e.modo);
+      }
+      if (e.ie === "calidad") { aj().imgLocalCalidad = e.calidad; save(); const c = L28.CALIDADES.find((x) => x[0] === e.calidad); return R(`🎨 Listo: calidad ${c[1]} (${c[2]} pasos) para las imágenes que pinte tu celular.`); }
+      return estadoEnChat();
     }
     return crear(it.it);
   };
@@ -402,12 +505,13 @@
     A = api; D = api.D;
     try { base.init(api); } catch (e) { console.error("init", e); }
     enMenu(); setTimeout(enMenu, 2000);
+    botonArriba(); setTimeout(botonArriba, 1500);                                   // 3.43
     // 3.42: «Callar» también para la imagen que se está pintando en el celular
     document.addEventListener("click", (ev) => { if (pintando && ev.target && ev.target.closest && ev.target.closest("#btn-callar")) pararCelular(); }, true);
     if (window.JL27 && !L.ESTILOS.some((x) => x[0] === "cine")) window.JL27.ESTILOS_MAS.forEach((x) => { if (!L.ESTILOS.some((y) => y[0] === x[0])) L.ESTILOS.push(x); });   // 3.40: más estilos
     const C = window.JL11 && window.JL11.CATALOGO;
     if (C && !C.some((x) => /Crear imágenes/.test(x[0]))) C.unshift(["🎨 Crear imágenes", ["Dibújame un gato astronauta", "Haz un logo para mi panadería", "Imagen de un atardecer en Cartagena, vertical para estados", "Crea una invitación de cumpleaños estilo caricatura", "Quiero crear una imagen"]]);
   };
-  X._a342 = { estado: estadoLocal, vaEnCelular, parar: pararCelular, abrirAjustes };
+  X._a342 = { estado: estadoLocal, vaEnCelular, parar: pararCelular, abrirAjustes, descargar: descargarEnChat, hoja: () => hoja() };
   X._a338 = { crear, generar, datos, sinNombres: (t) => sinNombres(t), hoja, guardar, compartir, ultima: () => ultima };
 })();

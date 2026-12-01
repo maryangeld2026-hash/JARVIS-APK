@@ -42,7 +42,24 @@ test("3.42: avance, estado e intención", () => {
   assert.match(L.estadoTexto({ procesador: true, modelo: false, ramMb: 3800 }), /4 GB de RAM/);
   assert.match(L.estadoTexto({ procesador: true, modelo: true, mb: 2100 }), /^✅ Listo/);
   assert.match(L.estadoTexto({ procesador: false }), /procesador/);
-  for (const f of ["descarga el creador de imágenes", "baja el modelo de imágenes sin internet", "quiero crear imágenes sin internet", "¿puedes crear imágenes sin internet?", "Jarvis, instala el generador de imágenes"])
-    assert.deepEqual(L.localIntent(f), { il: "ajustes" }, f);
-  assert.equal(L.localIntent("dibújame un gato"), null);
+  assert.equal(L.estudioIntent("dibújame un gato"), null);
+});
+
+test("3.43: el creador de imágenes se maneja hablando", () => {
+  const E = L.estudioIntent;
+  for (const f of ["descarga el creador de imágenes", "baja el modelo de imágenes sin internet", "Jarvis, instala el generador de imágenes", "descárgame el creador de imágenes del celular"]) assert.deepEqual(E(f), { ie: "descargar" }, f);
+  assert.deepEqual(E("cancela la descarga del creador de imágenes"), { ie: "cancelar" });
+  assert.deepEqual(E("prueba el creador de imágenes"), { ie: "probar" });
+  assert.deepEqual(E("borra el creador de imágenes"), { ie: "borrar" });
+  for (const f of ["¿cómo está el creador de imágenes?", "quiero crear imágenes sin internet", "¿puedes crear imágenes sin internet?"]) assert.deepEqual(E(f), { ie: "estado" }, f);
+  for (const f of ["crea las imágenes en mi celular", "haz las imágenes siempre en el celular", "usa mi celular para las imágenes", "imágenes siempre en mi celular"]) assert.deepEqual(E(f), { ie: "modo", modo: "siempre" }, f);
+  for (const f of ["crea las imágenes en la nube", "usa la nube para las imágenes", "no uses el celular para las imágenes"]) assert.deepEqual(E(f), { ie: "modo", modo: "nunca" }, f);
+  assert.deepEqual(E("imágenes en automático"), { ie: "modo", modo: "respaldo" });
+  assert.deepEqual(E("calidad de las imágenes detallada"), { ie: "calidad", calidad: "detallada" });
+  assert.deepEqual(E("pon la calidad rápida"), { ie: "calidad", calidad: "rapida" });
+  assert.deepEqual(E("imágenes más detalladas"), { ie: "calidad", calidad: "detallada" });
+  assert.deepEqual(E("abre el estudio de imágenes"), { ie: "estudio" });
+  for (const f of ["dibújame un gato en mi celular", "crea una imagen de un perro", "haz un video", "pon la calidad del video alta"]) assert.equal(E(f), null, f);
+  assert.equal(L.dondeDe("siempre"), "celular"); assert.equal(L.dondeDe(undefined), "auto"); assert.equal(L.dondeDe("nunca"), "nube");
+  assert.equal(L.insignia({ bajando: true, p: 45 }), "45%"); assert.equal(L.insignia({ pintando: true, paso: 3, pasos: 4 }), "3/4"); assert.equal(L.insignia({}), "");
 });

@@ -242,7 +242,7 @@
   async function crear(o) {
     if (!o.desc) return hoja(o);
     if (ocupado) return R("🎬 Ya estoy haciendo un video. Espera a que termine.");
-    if (!navigator.onLine && !(X._a342 && await X._a342.vaEnCelular(o))) return R("🎬 Para crear videos necesito internet (o el creador de imágenes del celular: Ajustes › Crear imágenes sin internet).", "err");
+    if (!navigator.onLine && !(X._a342 && await X._a342.vaEnCelular(o))) return R("🎬 Para crear videos necesito internet (o el creador de imágenes del celular: di «descarga el creador de imágenes» cuando haya internet).", "err");
     o = Object.assign({ formato: "vertical", voz: aj().videoVoz !== false }, o, { formato: o.formato || "vertical" });
     ocupado = true; A.setState("thinking");
     const paso = avance("🎬 Preparando tu video…");

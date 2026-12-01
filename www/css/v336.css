@@ -89,3 +89,16 @@ body.puede-callar .dock-der .live-btn, [data-state="speaking"] .dock-der .live-b
 
 /* con los botones de arriba más grandes, en pantallas angostas se esconden las lucecitas (como ya hacía el diseño Cristal) */
 @media (max-width: 430px) { .top .leds { display: none; } .top .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+
+/* ---------------------------------------------------------------- 3.43: el 🎨 de arriba y el estudio de imágenes */
+.top .img-top { position: relative; font-size: 20px; line-height: 1; }
+.top .img-top .img-ins { position: absolute; bottom: 1px; right: -4px; min-width: 18px; padding: 1px 4px; border-radius: 9px; font: 700 9.5px/1.3 var(--mono, monospace);
+  background: var(--a); color: #000; pointer-events: none; }
+.top .img-top .img-ins[hidden] { display: none; }
+.img-estudio { margin: 6px 0 10px; }
+.img-local-info { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.img-bajada { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; width: 100%; }
+.img-bajada progress { flex: 1 0 100%; height: 8px; }
+.img-bajada small { flex: 1; }
+.img-cal[hidden] { display: none; }
+@media (max-width: 430px) { .top { gap: 4px; } .top .icon-btn { width: 40px; height: 44px; } .top .motor { padding: 0 6px; } }

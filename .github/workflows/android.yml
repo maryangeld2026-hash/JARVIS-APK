@@ -121,7 +121,7 @@ jobs:
 
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -186,6 +186,7 @@ jobs:
           python3 pruebas/e2e340.py
           python3 pruebas/e2e341.py
           python3 pruebas/e2e342.py
+          python3 pruebas/e2e343.py
 
       - uses: actions/upload-artifact@v5
         if: always()
